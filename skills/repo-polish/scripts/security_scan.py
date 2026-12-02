@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Static security review for the mistakes that fast, AI-assisted ("vibe coded") projects ship most often.
+
+    python security_scan.py [PATH] [--json]
+
+It reads source files (Python, JavaScript/TypeScript, SQL, config) and flags patterns such as:
+  * /admin-style routes with no visible authentication
+  * prices, totals, roles or "paid" flags taken from what the browser sends
+  * payment approval from a browser-reachable URL, or a webhook that never verifies its signature
+  * debug mode on, CORS open to everyone, weak/default secrets, disabled TLS/JWT verification
+  * SQL built by string concatenation, mass assignment, secrets exposed to the frontend, open database rules
+
+This is a heuristic linter, not a penetration test: it finds the obvious holes cheaply. Every finding says what to fix.
+Exit code: 0 = nothing found, 1 = warnings, 2 = at least one error.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from audit import tracked_files  # noqa: E402
+
+PY, JS, SQL, CFG, ANY = (".py",), (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"), (".sql",), (".json", ".rules", ".toml", ".yml", ".yaml", ".env", ".ini", ".cfg"), ()
+
+AUTH_HINT = re.compile(
+    r"(?i)(login_required|jwt_required|auth|require|permission|protect|guard|is_?admin|admin_required|current_user|"
+    r"verify_token|Depends\(|session\[|session\.get|authorize|can\w*\(|isAuthenticated|middleware)"
+)
+ADMIN_ROUTE_PY = re.compile(r"""@\w+\.(?:route|get|post|put|delete|patch)\(\s*["']([^"']*(?:admin|dashboard|manage|internal|debug|backoffice|painel)[^"']*)["']""", re.I)
+ADMIN_ROUTE_JS = re.compile(r"""\b(?:app|router)\.(?:get|post|put|delete|patch|use|all)\(\s*["'`]([^"'`]*(?:admin|dashboard|manage|internal|debug|backoffice|painel)[^"'`]*)["'`]\s*,?(.*)""", re.I)
+SENSITIVE_QUERY = r"(?:price|preco|amount|total|discount|desconto|is_?admin|role|paid|approved)"
+SERVER_DECIDES = r"(?:price|preco|amount|total|discount|desconto|is_?admin|role|user_?id|approved|paid|status|balance|credits?)"
+
+
+@dataclass
+class Rule:
+    id: str
+    severity: str
+    exts: tuple
+    pattern: re.Pattern
+    message: str
+    fix: str
+
+
+R = lambda *a, **k: re.compile(*a, **k)  # noqa: E731
+RULES = [
+    Rule("debug-on", "error", PY, R(r"\.run\([^)]*debug\s*=\s*True|^\s*DEBUG\s*=\s*True", re.M), "Debug mode is on: the interactive debugger allows remote code execution.", "Read it from an env var and default to False in production."),
+    Rule("weak-secret-key", "error", ANY, R(r"""(?i)\b(?:SECRET_KEY|JWT_SECRET|APP_SECRET)\b["'\]\s]*[:=]\s*["'](?:dev|secret|changeme|change-me|password|123456|supersecret|test|key|admin)["']"""), "Weak or default secret key: sessions and tokens can be forged.", "Generate a long random value and load it from the environment."),
+    Rule("default-credentials", "error", ANY, R(r"""(?i)\b(?:admin_?pass(?:word)?|root_?password|default_?password)\b\s*[:=]\s*["'](?:admin|root|password|123456|1234|senha|admin123)["']"""), "Default administrator credentials in code.", "Force a strong password at first run; never ship a default."),
+    Rule("sql-injection", "error", PY, R(r"""\.execute\(\s*(?:f["']|["'][^"']*["']\s*(?:%|\+|\.format)|\w+\s*\+)"""), "SQL built from strings: SQL injection.", "Use parameters: cursor.execute('... WHERE id = ?', (value,))."),
+    Rule("sql-injection", "error", JS, R(r"""\.(?:query|execute|raw)\(\s*(?:`[^`]*\$\{|["'][^"']*["']\s*\+)"""), "SQL built from strings: SQL injection.", "Use placeholders ($1, ?, :name) and pass values separately."),
+    Rule("jwt-unverified", "error", ANY, R(r"""(?i)verify_signature["']?\s*[:=]\s*False|jwt\.decode\([^)]*verify\s*=\s*False|algorithms\s*=\s*\[\s*["']none["']|ignoreExpiration\s*:\s*true"""), "JWT verification disabled: anyone can forge a login.", "Always verify signature, algorithm and expiry."),
+    Rule("tls-off", "warning", PY + JS, R(r"verify\s*=\s*False|rejectUnauthorized\s*:\s*false|_create_unverified_context|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0"), "TLS certificate verification disabled.", "Remove it; fix the certificate instead."),
+    Rule("cors-open", "warning", PY + JS, R(r"""(?i)CORS\(\s*\w+\s*\)|origins?\s*[:=]\s*["']\*["']|Access-Control-Allow-Origin["']?\s*[:,=]\s*["']\*|\bcors\(\s*\)|allow_origins\s*=\s*\[\s*["']\*["']"""), "CORS open to every website.", "Allow only your own frontend origin(s)."),
+    Rule("cors-credentials", "error", PY + JS, R(r"""(?i)(?:origin\s*:\s*(?:true|\*)|reflect).*credentials\s*:\s*true|credentials\s*:\s*true.*origin\s*:\s*(?:true|["']\*["'])|supports_credentials\s*=\s*True.*origins?\s*=\s*["']\*"""), "CORS reflects any origin with credentials: other sites can act as the logged-in user.", "Use an explicit allow-list of origins."),
+    Rule("client-trusted-value", "warning", PY, R(rf"""(?:request\.(?:json|form|values)|get_json\(\))\s*(?:\[|\.get\()\s*["']{SERVER_DECIDES}["']|request\.args(?:\[|\.get\()\s*["']{SENSITIVE_QUERY}["']""", re.I), "A value the server must decide (price, total, role, paid…) is read from the request.", "Look the price/role/status up on the server from your own database; never trust the browser."),
+    Rule("client-trusted-value", "warning", JS, R(rf"""\b(?:req|request)\.(?:body|query|params)\.{SERVER_DECIDES}\b|\b(?:req|request)\.body\[\s*["']{SERVER_DECIDES}["']""", re.I), "A value the server must decide (price, total, role, paid…) is read from the request.", "Look the price/role/status up on the server from your own database; never trust the browser."),
+    Rule("mass-assignment", "warning", PY + JS, R(r"""\*\*\s*request\.(?:json|form)|\*\*\s*(?:data|payload|body)\b.*(?:Model|User|Order)|\.(?:update|create|insert\w*)\(\s*(?:req|request)\.body\s*\)|Object\.assign\(\s*\w+\s*,\s*req\.body"""), "Mass assignment: the client can set any field (is_admin, price, owner…).", "Copy only an explicit allow-list of fields."),
+    Rule("unsafe-exec", "error", PY, R(r"""\b(?:eval|exec)\(\s*(?:request|data|payload|body|user)|pickle\.loads?\(|yaml\.load\((?![^)]*Loader)|subprocess\.\w+\([^)]*shell\s*=\s*True"""), "Code execution risk (eval/exec/pickle/unsafe YAML/shell=True).", "Never execute data that comes from users; use safe loaders and argument lists."),
+    Rule("weak-password-hash", "warning", PY + JS, R(r"""(?i)(?:md5|sha1)\(.*pass|pass.*(?:md5|sha1)\(|createHash\(["'](?:md5|sha1)["']\)\.update\([^)]*pass"""), "Passwords hashed with MD5/SHA-1.", "Use argon2id, bcrypt or scrypt."),
+    Rule("plaintext-password", "warning", PY + JS, R(r"""(?i)\bpassword\b\s*(?:==|===)\s*(?:\w+\.)?\w*(?:password|senha)\b|\.password\s*(?:==|===)\s*"""), "Password compared in plain text (stored unhashed?).", "Store only a hash and verify with the library's check function."),
+    Rule("csrf-off", "warning", PY, R(r"csrf_exempt|WTF_CSRF_ENABLED\s*=\s*False|CSRF_ENABLED\s*=\s*False"), "CSRF protection disabled.", "Keep CSRF tokens on every state-changing form/route using cookies."),
+    Rule("insecure-cookie", "warning", PY + JS, R(r"""(?i)SESSION_COOKIE_SECURE\s*=\s*False|SESSION_COOKIE_HTTPONLY\s*=\s*False|httponly\s*[:=]\s*(?:False|false)|secure\s*:\s*false"""), "Session cookie without Secure/HttpOnly.", "Set HttpOnly, Secure and SameSite=Lax/Strict."),
+    Rule("secret-in-frontend", "error", ANY, R(r"""(?:VITE_|NEXT_PUBLIC_|REACT_APP_|PUBLIC_|EXPO_PUBLIC_)\w*(?:SECRET|PRIVATE|SERVICE_ROLE|PASSWORD|API_?KEY|TOKEN)\w*\s*=\s*\S"""), "A secret exposed to the browser through a public env prefix.", "Public prefixes ship the value to every visitor. Keep secrets on the server and call it from there."),
+    Rule("supabase-service-key", "error", JS, R(r"""(?i)service_?role"""), "Supabase service_role key referenced in frontend code (it bypasses all row-level security).", "Use only the anon key in the browser and protect tables with RLS policies."),
+    Rule("firebase-open", "error", ANY, R(r"allow\s+(?:read|write|read\s*,\s*write|write\s*,\s*read)\s*:\s*if\s+true|\"\.(?:read|write)\"\s*:\s*true"), "Database rules open to everyone.", "Require request.auth and check ownership in the rules."),
+    Rule("rls-missing", "warning", SQL, R(r"(?is)create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?(\w+)(?!.*enable\s+row\s+level\s+security)"), "Table created without row level security (checked per file below).", "Add `alter table ... enable row level security;` and policies."),
+]
+
+
+@dataclass
+class SecFinding:
+    severity: str
+    rule: str
+    where: str
+    message: str
+    fix: str
+
+
+def _line_of(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
+
+
+def scan_text(rel: str, text: str) -> list[SecFinding]:
+    ext = Path(rel).suffix.lower()
+    out: list[SecFinding] = []
+    for rule in RULES:
+        if rule.exts and ext not in rule.exts:
+            continue
+        if rule.id == "rls-missing":
+            if "enable row level security" not in text.lower() and rule.pattern.search(text) and ("supabase" in rel.lower() or "auth.uid" in text or "supabase" in text.lower()):
+                m = rule.pattern.search(text)
+                out.append(SecFinding(rule.severity, rule.id, f"{rel}:{_line_of(text, m.start())}", rule.message.split(" (")[0], rule.fix))
+            continue
+        for m in rule.pattern.finditer(text):
+            if rule.id == "supabase-service-key" and not re.search(r"(?i)(client|src/|components|pages|app/|public)", rel):
+                continue
+            out.append(SecFinding(rule.severity, rule.id, f"{rel}:{_line_of(text, m.start())}", rule.message, rule.fix))
+    out += _admin_routes(rel, text, ext)
+    out += _payment_flow(rel, text, ext)
+    return out
+
+
+def _admin_routes(rel: str, text: str, ext: str) -> list[SecFinding]:
+    out = []
+    lines = text.splitlines()
+    if ext in PY:
+        for i, line in enumerate(lines):
+            m = ADMIN_ROUTE_PY.search(line)
+            if not m:
+                continue
+            around = "\n".join(lines[max(0, i - 4): i + 12])
+            if not AUTH_HINT.search(around):
+                out.append(SecFinding("error", "admin-no-auth", f"{rel}:{i + 1}", f"Route {m.group(1)!r} looks administrative but shows no authentication/authorisation check.", "Require login AND an admin role on the server side for every such route (hiding the link is not protection)."))
+    elif ext in JS:
+        for i, line in enumerate(lines):
+            m = ADMIN_ROUTE_JS.search(line)
+            if m and not AUTH_HINT.search(m.group(2)) and not AUTH_HINT.search("\n".join(lines[i + 1: i + 8])):
+                out.append(SecFinding("error", "admin-no-auth", f"{rel}:{i + 1}", f"Route {m.group(1)!r} looks administrative but shows no authentication/authorisation check.", "Add auth + role middleware before the handler; verify the role on the server."))
+    return out
+
+
+def _payment_flow(rel: str, text: str, ext: str) -> list[SecFinding]:
+    out = []
+    low = text.lower()
+    if ext not in PY + JS:
+        return out
+    if re.search(r"""(?i)["'/](?:[\w/-]*webhook[\w/-]*)["']""", text):
+        if not re.search(r"(?i)construct_event|hmac|compare_digest|signature|verify_webhook|svix|timingSafeEqual|x-hub-signature", text):
+            m = re.search(r"""(?i)["'/](?:[\w/-]*webhook[\w/-]*)["']""", text)
+            out.append(SecFinding("error", "webhook-unsigned", f"{rel}:{_line_of(text, m.start())}", "Webhook endpoint that never verifies a signature: anyone can POST 'payment approved'.", "Verify the provider's signature (e.g. Stripe construct_event / HMAC) before trusting the body."))
+    for m in re.finditer(r"""(?i)(?:route|get|post|put)\(\s*["']([^"']*(?:payment|pagamento|checkout|order|pedido|compra)[^"']*(?:success|sucesso|approve|aprovar|confirm|confirmar|paid|pago)[^"']*)["']""", text):
+        window = text[m.end(): m.end() + 700]
+        if re.search(r"""(?i)(?:status|paid|pago|aprovado|approved)["'\]\s]*(?:=|:)\s*(?:["']?(?:paid|pago|approved|aprovado|true|1)["']?)""", window) and not re.search(r"(?i)retrieve|verify|stripe\.|mercadopago|payment_intent|get_payment|sdk|webhook|signature", window):
+            out.append(SecFinding("error", "payment-from-url", f"{rel}:{_line_of(text, m.start())}", f"Route {m.group(1)!r} marks an order as paid without asking the payment provider; anyone who opens this URL 'approves' the purchase.", "Mark orders paid only from a signed webhook or after re-fetching the payment from the provider's API server-to-server."))
+    return out
+
+
+def scan(root: Path) -> list[SecFinding]:
+    findings: list[SecFinding] = []
+    for rel in tracked_files(root):
+        p = root / rel
+        if (not p.is_file()) or p.stat().st_size > 500_000 or re.search(r"(^|/)(tests?|__tests__|node_modules|dist|build)/|\.min\.|\.test\.|\.spec\.|test_", rel):
+            continue
+        if Path(rel).suffix.lower() not in PY + JS + SQL + CFG and Path(rel).name not in (".env", ".env.example", "firestore.rules", "database.rules.json"):
+            continue
+        try:
+            findings += scan_text(rel, p.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, OSError):
+            continue
+    if not re.search(r"(?i)limiter|rate.?limit|slowapi|express-rate-limit|flask_limiter|throttle", "\n".join((root / f).read_text(encoding="utf-8", errors="ignore") for f in tracked_files(root) if f.endswith((".py", ".js", ".ts", ".txt", ".json")) and (root / f).is_file() and (root / f).stat().st_size < 300_000)):
+        login_hint = re.compile(r"""(?i)["'/]login["'/?]|def\s+login\b|function\s+login\b|\bsign_?in\b""")
+        if any(login_hint.search((root / f).read_text(encoding="utf-8", errors="ignore")) for f in tracked_files(root) if f.endswith((".py", ".js", ".ts")) and (root / f).is_file()):
+            findings.append(SecFinding("warning", "no-rate-limit", "project", "A login exists but no rate limiting was found: passwords can be guessed at full speed.", "Limit attempts per IP/account (flask-limiter, express-rate-limit, a reverse proxy) and lock out repeated failures."))
+    seen, unique = set(), []
+    for f in findings:
+        k = (f.rule, f.where)
+        if k not in seen:
+            seen.add(k)
+            unique.append(f)
+    order = {"error": 0, "warning": 1}
+    return sorted(unique, key=lambda f: (order[f.severity], f.rule, f.where))
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("path", nargs="?", default=".")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--brief", action="store_true", help="one line per finding (no explanation or fix)")
+    args = ap.parse_args(argv)
+    findings = scan(Path(args.path).resolve())
+    if args.json:
+        print(json.dumps([asdict(f) for f in findings], indent=2, ensure_ascii=False))
+    else:
+        for f in findings:
+            head = f"{'X' if f.severity == 'error' else '!'} [{f.severity}] {f.rule}  {f.where}"
+            print(head if args.brief else f"{head}\n    {f.message}\n    fix: {f.fix}")
+        e = sum(f.severity == "error" for f in findings)
+        print(f"\n{e} error(s), {len(findings) - e} warning(s)" if findings else "No obvious security problems found (this is a heuristic check, not a guarantee).")
+    if any(f.severity == "error" for f in findings):
+        return 2
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,11 @@
+{
+  "out": "../docs/example-sabor-express",
+  "viewport": [1280, 900],
+  "base_url": "http://127.0.0.1:8000",
+  "start": { "cmd": ["python", "-m", "app.web"], "cwd": "../../Sabor-Express", "url": "http://127.0.0.1:8000/", "timeout": 40 },
+  "shots": [
+    { "name": "registry", "path": "/", "wait": 2, "full_page": true },
+    { "name": "route", "actions": [ { "click": "#btn-run" }, { "wait": 6 } ], "full_page": true }
+  ],
+  "gifs": [ { "name": "demo", "frames": ["registry", "route"], "ms": 2500, "width": 860 } ]
+}
