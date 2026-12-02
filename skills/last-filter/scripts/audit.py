@@ -55,6 +55,10 @@ JUNK_PATTERNS = [
 ENV_EXAMPLE = re.compile(r"\.env\.(example|sample|template)$")
 TEXT_SKIP = re.compile(r"\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|mp3|mp4|woff2?|ttf|otf|lock|db|sqlite3?)$", re.I)
 LARGE_BYTES = 5 * 1024 * 1024
+# Test code is full of fake tokens ("token: 'abc123'"): the generic "hard-coded credential" guess skips it. Real key
+# formats (Telegram, AWS, GitHub, private keys...) are still reported everywhere, tests included.
+TESTY = re.compile(r"(^|/)(tests?|__tests__|spec|fixtures?|mocks?|e2e)/|[._-](test|spec)\.\w+$|(^|/)test_[^/]+$|conftest\.py$", re.I)
+IGNORE_MARK = "last-filter: ignore"
 
 
 @dataclass
@@ -78,12 +82,14 @@ def tracked_files(root: Path) -> list[str]:
     return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and not skip & set(p.relative_to(root).parts)]
 
 
-def _scan_text(text: str, where: str) -> list[Finding]:
+def _scan_text(text: str, where: str, path: str = "") -> list[Finding]:
     found = []
     for lineno, line in enumerate(text.splitlines(), 1):
-        if len(line) > 2000:
+        if len(line) > 2000 or IGNORE_MARK in line:
             continue
         for name, rx in SECRET_PATTERNS.items():
+            if name == "Hard-coded credential" and TESTY.search(path):
+                continue
             m = rx.search(line)
             if m and not PLACEHOLDER.search(m.group(0)):
                 found.append(Finding("error", "secret", f"{where}:{lineno}", f"{name} (starts with {m.group(0)[:6]}…)"))
@@ -101,7 +107,7 @@ def scan_secrets(root: Path, files: list[str]) -> list[Finding]:
             text = p.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        found += _scan_text(text, rel)
+        found += _scan_text(text, rel, rel)
     return found
 
 
@@ -109,12 +115,14 @@ def scan_history(root: Path) -> list[Finding]:
     """Look for secrets in every commit (including ones deleted from the working tree)."""
     found, seen = [], set()
     log = _git(root, "log", "--all", "-p", "--no-color", "--format=commit %h")
-    commit = "?"
+    commit, path = "?", ""
     for line in log.splitlines():
         if line.startswith("commit "):
             commit = line[7:]
-        elif line.startswith("+") and not line.startswith("+++"):
-            for f in _scan_text(line[1:], f"history@{commit}"):
+        elif line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else ""
+        elif line.startswith("+"):
+            for f in _scan_text(line[1:], f"history@{commit}", path):
                 key = f.message
                 if key not in seen:
                     seen.add(key)

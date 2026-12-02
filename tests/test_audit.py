@@ -53,3 +53,17 @@ def test_missing_basics_and_env_example_ok(tmp_path):
 def test_clean_repo_exit_zero(tmp_path):
     root = repo(tmp_path, {"README.md": "# Title\n" + "text " * 80 + "\n![demo](docs/demo.gif)", "LICENSE": "MIT", ".gitignore": "x", "a.py": "print(1)\n"})
     assert audit.main([str(root)]) == 0
+
+
+def test_fake_tokens_in_test_files_are_not_reported_but_real_formats_are(tmp_path):
+    root = repo(tmp_path, {
+        "frontend/src/test/auth.test.jsx": 'mock({ token: "sch_l_SEGREDO_DE_TESTE_123" })\n',
+        "tests/test_bot.py": f'TOKEN = "{FAKE_TELEGRAM}"\n',
+        "src/app.py": 'password = "hunter2hunter2"\n',
+        "src/ok.py": 'password = "hunter2hunter2"  # last-filter: ignore (documentation example)\n',
+        "README.md": "# t",
+    })
+    found = {(f.where.split(":")[0], f.message.split(" (")[0]) for f in audit.audit(root, history=True) if f.kind == "secret"}
+    assert ("src/app.py", "Hard-coded credential") in found
+    assert ("tests/test_bot.py", "Telegram bot token") in found  # a real-looking key is reported even in tests
+    assert not [w for w, _ in found if w in ("frontend/src/test/auth.test.jsx", "src/ok.py")]

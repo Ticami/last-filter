@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `audit`: the generic "hard-coded credential" guess skips test files (real key formats are still reported everywhere); `# last-filter: ignore` silences a reviewed line.
+
 ## [0.3.0]
 
 ### Added
