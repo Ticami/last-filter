@@ -33,7 +33,13 @@ Then, if the app can run locally, probe the **running** app (local/private addre
 python <skill>/scripts/probe.py http://127.0.0.1:5000
 ```
 
-Fix every `error` before publishing; explain each `warning`. Read `references/security-checklist.md` for the reasoning behind each rule and how to fix it properly. Key points to check by hand because tools miss them:
+Then the supply chain and CI/CD hygiene (lockfiles, GitHub Actions pinning and permissions, Dockerfile/compose). `--osv` additionally sends pinned package names and versions to the public OSV.dev API to list known vulnerabilities: **ask the user before using it**.
+
+```bash
+python <skill>/scripts/supply_chain.py .
+```
+
+Findings have levels **high / medium / low**. Fix every `high` before publishing and explain each `medium`. Use `--fail-on high` in CI (only high findings fail the build) or `--fail-on never` while only polishing the README. Read `references/security-checklist.md` for the reasoning behind each rule and how to fix it properly. The scanner covers, among others: unprotected admin routes, apps with no authentication at all, IDOR (loading by id without an ownership check), unvalidated amounts/quantities, race conditions on balance/stock/coupons, missing rate limits on login/reset/OTP/webhooks, JWT without expiry or with hard-coded secrets, unsafe uploads, path traversal and SSRF. Key points to check by hand because tools miss them:
 
 - **Authorization on the server for every route.** Hiding the `/admin` link is not protection; the route must reject non-admins. Check *object-level* access too: can user A open `/orders/7` that belongs to user B?
 - **The server decides money and permissions.** Price, discount, total, role and "paid" must come from the database, never from the request body. Mark an order paid only from a **signed webhook** (or by re-fetching the payment from the provider server-side), never from a "success" URL the browser can visit.
@@ -65,7 +71,7 @@ Start from `templates/README.template.md` (English) or `templates/README.pt-BR.t
 - Title with one emoji at most, a one-sentence value proposition, badges (`python scripts/badges.py .` detects the stack).
 - The demo GIF immediately below the intro.
 - A short feature list, a table of screenshots, **how to run in 3-4 commands**, configuration (env vars), project structure, tests (only if they exist), license.
-- Honest limits: what is not implemented, what must not be used with real data.
+- Honest limits: run `python <skill>/scripts/manual_review.py . --lang en --insert README.md` (use `--lang pt` for the Portuguese README). It writes a "Limits and what to review manually" section specific to this project (e.g. "swap ids on `/orders/<id>` between two accounts", "try uploading a `.html`), between markers so re-running updates it in place. Do not replace it with a generic disclaimer.
 
 Do not claim features, versions or numbers you did not verify. Run the install/run commands yourself once to be sure they work.
 

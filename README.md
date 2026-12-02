@@ -11,9 +11,10 @@ A [Claude Code](https://claude.com/claude-code) skill — plus plain Python scri
 
 1. **Audit** the repo for leaked secrets (also in git history), junk files and missing basics.
 2. **Security review**: code that skips login on `/admin`, trusts the *price* or the *"payment approved"* sent by the browser, leaves CORS open, ships weak keys…
-3. **Probe the running app** for doors that should be closed: `/admin`, `/.env`, `/.git`, `/api/users`, debug consoles.
-4. **Capture real screenshots and GIFs** of your app with headless Chrome.
-5. **Write the README**: badges, demo, run instructions, honest limits.
+3. **Supply chain and CI/CD**: lockfiles, unpinned GitHub Actions, risky workflows, Dockerfile/compose mistakes, optional known-vulnerability lookup (OSV.dev).
+4. **Probe the running app** for doors that should be closed: `/admin`, `/.env`, `/.git`, `/api/users`, debug consoles.
+5. **Capture real screenshots and GIFs** of your app with headless Chrome.
+6. **Write the README**: badges, demo, run instructions and a *project-specific* "what to review manually" section.
 
 Built after polishing eight real projects by hand: the first thing it would have found was a Telegram bot token hard-coded in a public repository.
 
@@ -21,7 +22,7 @@ Built after polishing eight real projects by hand: the first thing it would have
 
 The repo ships a deliberately insecure demo shop ([`examples/vulnerable_shop`](examples/vulnerable_shop/app.py)) and a fixed version ([`examples/fixed_shop`](examples/fixed_shop/app.py)).
 
-**Static review of the code** — four errors in the vulnerable shop, clean after the fix:
+**Static review of the code** — six high-severity findings (and nine medium) in the vulnerable shop, clean after the fix:
 
 ![security_scan](docs/scan.gif)
 
@@ -44,8 +45,15 @@ The repo ships a deliberately insecure demo shop ([`examples/vulnerable_shop`](e
 | Purchase "approved" from behind the scenes | `/payment/success` marks the order paid; webhook without signature check | `payment-from-url`, `webhook-unsigned` |
 | Leaked secrets | Tokens/keys in code **or old commits**, `.env` committed, `VITE_…SECRET` | `audit.py --history`, `secret-in-frontend` |
 | Open database rules | Firebase `if true`, Supabase tables without RLS | `firebase-open`, `rls-missing` |
+| App with no login at all | Routes that read/change data (or a Streamlit app on a database) and no authentication anywhere | `no-auth-app` |
+| Someone else's data | `GET /orders/<id>` loads a record without checking it belongs to the caller (IDOR) | `idor-no-owner-check` |
+| Money logic | Negative/zero amounts, read-then-write on balance/stock/coupons (races), webhook amount not compared | `amount-not-validated`, `race-condition`, `webhook-no-amount-check` |
+| Abuse of public endpoints | No rate limit on login/reset/OTP/webhooks, unsafe uploads, path traversal, SSRF, JWT without expiry | `no-rate-limit`, `upload-*`, `path-traversal`, `ssrf`, `jwt-*` |
+| CI/CD and containers | Actions not pinned to a SHA, `write-all`, `pull_request_target`, script injection, root containers, secrets in `ENV`, docker socket | `supply_chain.py` |
 | Classic mistakes | `debug=True`, SQL by string concatenation, JWT verification off, CORS `*` with credentials, MD5 passwords, no login rate limit | see [the checklist](skills/repo-polish/references/security-checklist.md) |
-| Exposed files on a live site | `/.env`, `/.git/config`, backups, `/docs`, `/metrics`, missing security headers | `probe.py` |
+| Exposed files on a live site | `/.env`, `/.git/config`, backups, `/docs`, `/metrics`, missing security headers | `supply_chain.py` | Lockfiles, pinned requirements, GitHub Actions (SHA pinning, `permissions`, `pull_request_target`, script injection), Dockerfile and compose hygiene; `--osv` for known vulnerabilities |
+| `manual_review.py` | Generates the project-specific "Limits and what to review manually" README section, updated in place between markers |
+| `probe.py` |
 
 These are heuristics: they find the common holes cheaply, they do not prove an app is secure. [The checklist](skills/repo-polish/references/security-checklist.md) also lists what to test by hand (log in as a normal user and try every admin URL; change the id in `/orders/7`).
 
@@ -64,12 +72,14 @@ Then ask Claude: *"polish this repo for my portfolio"* or *"check my project's s
 pip install selenium pillow          # only needed for capture.py
 python skills/repo-polish/scripts/audit.py . --history
 python skills/repo-polish/scripts/security_scan.py .
+python skills/repo-polish/scripts/supply_chain.py .            # add --osv to look up known CVEs (sends package names/versions)
 python skills/repo-polish/scripts/probe.py http://127.0.0.1:5000
 python skills/repo-polish/scripts/capture.py capture.json
 python skills/repo-polish/scripts/terminal_gif.py transcript.txt -o docs/demo.gif
 python skills/repo-polish/scripts/badges.py .
+python skills/repo-polish/scripts/manual_review.py . --lang en --insert README.md
 ```
-Exit codes: `0` clean · `1` warnings · `2` errors, so they work in CI too.
+Findings are **high / medium / low**. Exit codes: `0` clean · `1` warnings · `2` high. In CI use `--fail-on high` so only high findings fail the build (`--fail-on never` while you are only polishing the README).
 
 ## The scripts
 
@@ -92,12 +102,27 @@ Standard library only, except `capture.py`/`terminal_gif.py` (Pillow, Selenium).
 pip install -r requirements-dev.txt
 python -m pytest -q tests
 ```
-19 tests, including a real-browser end-to-end test of `capture.py` (skipped when Chrome is missing) and a local HTTP server for `probe.py`.
+41 tests, including a real-browser end-to-end test of `capture.py` (skipped when Chrome is missing) and a local HTTP server for `probe.py`.
 
 ## Roadmap
 - More languages in `security_scan` (Go, PHP, Java/Spring)
-- GitHub Action that runs the audit on every pull request
-- `--fix` mode for the safe cases (`.gitignore`, `git rm --cached`)
+- Reusable GitHub Action wrapping `audit` and `supply_chain`
+- `--fix` mode for the safe cases (`.gitignore`, `git rm --cached`, `permissions:` block)
+
+<!-- repo-polish:manual-review:start -->
+## Limits and what to review manually
+
+Automated checks (`security_scan`, `supply_chain`, `audit`) are heuristics: they find common mistakes, they do not prove the app is safe. Before exposing this project, test these by hand:
+
+- **Server-side requests.** In every field that makes the server fetch a URL, try `http://127.0.0.1:PORT/`, `http://localhost/` and `http://169.254.169.254/`. They must be refused.
+- **Injection.** Put `'`, `"` and `;` in every text field and URL parameter; nothing should error or change behaviour.
+- **Live site.** After deploying, run `python probe.py https://your-site --i-own-this` and confirm `/.env`, `/.git`, `/docs` and debug consoles are not reachable.
+- **Dependencies.** Run `python supply_chain.py . --osv` (sends package names and versions to OSV.dev) or `pip-audit` / `npm audit` regularly.
+
+Automated result: 0 high, 2 medium, 3 low finding(s) when this section was generated.
+
+Not covered by these tools: your business rules, third-party service configuration (database dashboards, payment provider, cloud permissions), and anything that only appears at run time with real data.
+<!-- repo-polish:manual-review:end -->
 
 ## License
 MIT — see [LICENSE](LICENSE). Contributions welcome: open an issue with the vulnerable pattern you want caught.

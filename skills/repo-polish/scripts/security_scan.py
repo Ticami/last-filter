@@ -24,6 +24,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from audit import tracked_files  # noqa: E402
+from common import add_fail_on, exit_code, level, utf8_output  # noqa: E402
+import logic_checks  # noqa: E402
+from logic_checks import SecFinding  # noqa: E402
 
 PY, JS, SQL, CFG, ANY = (".py",), (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"), (".sql",), (".json", ".rules", ".toml", ".yml", ".yaml", ".env", ".ini", ".cfg"), ()
 
@@ -31,8 +34,8 @@ AUTH_HINT = re.compile(
     r"(?i)(login_required|jwt_required|auth|require|permission|protect|guard|is_?admin|admin_required|current_user|"
     r"verify_token|Depends\(|session\[|session\.get|authorize|can\w*\(|isAuthenticated|middleware)"
 )
-ADMIN_ROUTE_PY = re.compile(r"""@\w+\.(?:route|get|post|put|delete|patch)\(\s*["']([^"']*(?:admin|dashboard|manage|internal|debug|backoffice|painel)[^"']*)["']""", re.I)
-ADMIN_ROUTE_JS = re.compile(r"""\b(?:app|router)\.(?:get|post|put|delete|patch|use|all)\(\s*["'`]([^"'`]*(?:admin|dashboard|manage|internal|debug|backoffice|painel)[^"'`]*)["'`]\s*,?(.*)""", re.I)
+ADMIN_ROUTE_PY = re.compile(r"""@\w+\.(?:route|get|post|put|delete|patch)\(\s*["']([^"']*(?:admin|dashboard|manage|internal|debug|backoffice|painel|staff|impersonate|permission|roles?|delete-?user|superuser|moderator)[^"']*)["']""", re.I)
+ADMIN_ROUTE_JS = re.compile(r"""\b(?:app|router)\.(?:get|post|put|delete|patch|use|all)\(\s*["'`]([^"'`]*(?:admin|dashboard|manage|internal|debug|backoffice|painel|staff|impersonate|permission|roles?|delete-?user|superuser|moderator)[^"'`]*)["'`]\s*,?(.*)""", re.I)
 SENSITIVE_QUERY = r"(?:price|preco|amount|total|discount|desconto|is_?admin|role|paid|approved)"
 SERVER_DECIDES = r"(?:price|preco|amount|total|discount|desconto|is_?admin|role|user_?id|approved|paid|status|balance|credits?)"
 
@@ -73,13 +76,6 @@ RULES = [
 ]
 
 
-@dataclass
-class SecFinding:
-    severity: str
-    rule: str
-    where: str
-    message: str
-    fix: str
 
 
 def _line_of(text: str, pos: int) -> int:
@@ -141,53 +137,72 @@ def _payment_flow(rel: str, text: str, ext: str) -> list[SecFinding]:
     return out
 
 
-def scan(root: Path) -> list[SecFinding]:
-    findings: list[SecFinding] = []
+def collect(root: Path) -> dict[str, str]:
+    texts: dict[str, str] = {}
     for rel in tracked_files(root):
         p = root / rel
-        if (not p.is_file()) or p.stat().st_size > 500_000 or re.search(r"(^|/)(tests?|__tests__|node_modules|dist|build)/|\.min\.|\.test\.|\.spec\.|test_", rel):
+        if (not p.is_file()) or p.stat().st_size > 500_000 or re.search(r"(^|/)(tests?|__tests__|node_modules|dist|build|examples?)/|\.min\.|\.test\.|\.spec\.|test_", rel):
             continue
         if Path(rel).suffix.lower() not in PY + JS + SQL + CFG and Path(rel).name not in (".env", ".env.example", "firestore.rules", "database.rules.json"):
             continue
         try:
-            findings += scan_text(rel, p.read_text(encoding="utf-8"))
+            texts[rel] = p.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-    if not re.search(r"(?i)limiter|rate.?limit|slowapi|express-rate-limit|flask_limiter|throttle", "\n".join((root / f).read_text(encoding="utf-8", errors="ignore") for f in tracked_files(root) if f.endswith((".py", ".js", ".ts", ".txt", ".json")) and (root / f).is_file() and (root / f).stat().st_size < 300_000)):
-        login_hint = re.compile(r"""(?i)["'/]login["'/?]|def\s+login\b|function\s+login\b|\bsign_?in\b""")
-        if any(login_hint.search((root / f).read_text(encoding="utf-8", errors="ignore")) for f in tracked_files(root) if f.endswith((".py", ".js", ".ts")) and (root / f).is_file()):
-            findings.append(SecFinding("warning", "no-rate-limit", "project", "A login exists but no rate limiting was found: passwords can be guessed at full speed.", "Limit attempts per IP/account (flask-limiter, express-rate-limit, a reverse proxy) and lock out repeated failures."))
+    return texts
+
+
+def scan_with_features(root: Path, include_examples: bool = False):
+    if include_examples:  # scanning a folder that is itself an example project
+        texts = {}
+        for rel in tracked_files(root):
+            p = root / rel
+            if p.is_file() and p.stat().st_size <= 500_000 and Path(rel).suffix.lower() in PY + JS + SQL + CFG:
+                try:
+                    texts[rel] = p.read_text(encoding="utf-8")
+                except (UnicodeDecodeError, OSError):
+                    pass
+    else:
+        texts = collect(root)
+    findings: list[SecFinding] = []
+    for rel, text in texts.items():
+        findings += scan_text(rel, text)
+    more, feats = logic_checks.analyze(texts)
+    findings += more
     seen, unique = set(), []
     for f in findings:
         k = (f.rule, f.where)
         if k not in seen:
             seen.add(k)
             unique.append(f)
-    order = {"error": 0, "warning": 1}
-    return sorted(unique, key=lambda f: (order[f.severity], f.rule, f.where))
+    order = {"error": 0, "warning": 1, "info": 2}
+    return sorted(unique, key=lambda f: (order[f.severity], f.rule, f.where)), feats
+
+
+def scan(root: Path) -> list[SecFinding]:
+    return scan_with_features(root)[0]
 
 
 def main(argv: list[str] | None = None) -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", nargs="?", default=".")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--brief", action="store_true", help="one line per finding (no explanation or fix)")
+    ap.add_argument("--include-examples", action="store_true", help="also scan folders named examples/ (skipped by default)")
+    add_fail_on(ap)
     args = ap.parse_args(argv)
-    findings = scan(Path(args.path).resolve())
+    root = Path(args.path).resolve()
+    findings, _ = scan_with_features(root, include_examples=args.include_examples or root.parent.name == "examples" or root.name == "examples")
     if args.json:
-        print(json.dumps([asdict(f) for f in findings], indent=2, ensure_ascii=False))
+        print(json.dumps([{**asdict(f), "level": level(f.severity)} for f in findings], indent=2, ensure_ascii=False))
     else:
         for f in findings:
-            head = f"{'X' if f.severity == 'error' else '!'} [{f.severity}] {f.rule}  {f.where}"
+            head = f"{'X' if f.severity == 'error' else '!'} [{level(f.severity)}] {f.rule}  {f.where}"
             print(head if args.brief else f"{head}\n    {f.message}\n    fix: {f.fix}")
-        e = sum(f.severity == "error" for f in findings)
-        print(f"\n{e} error(s), {len(findings) - e} warning(s)" if findings else "No obvious security problems found (this is a heuristic check, not a guarantee).")
-    if any(f.severity == "error" for f in findings):
-        return 2
-    return 1 if findings else 0
+        n = {lv: sum(level(f.severity) == lv for f in findings) for lv in ("high", "medium", "low")}
+        print(f"\n{n['high']} high, {n['medium']} medium, {n['low']} low" if findings else "No obvious security problems found (this is a heuristic check, not a guarantee).")
+    return exit_code([f.severity for f in findings], args.fail_on)
 
 
 if __name__ == "__main__":

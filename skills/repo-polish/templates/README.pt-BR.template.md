@@ -41,7 +41,9 @@ Requisitos: {{Python 3.10+ / Node 18+ / JDK 17+}}.
 {{Apague esta seção se o projeto não tiver testes.}}
 
 ## Segurança
-{{Como funciona a autenticação, o que não pode ficar exposto, o que não está pronto para produção. Seja honesto.}}
+{{Como funciona a autenticação, o que não está pronto para produção. Seja honesto.}}
+
+{{Rode `python manual_review.py . --lang pt --insert README.md`: ele preenche a seção "Limites e o que revisar manualmente" para este projeto.}}
 
 ## Licença
 {{MIT}} — veja [LICENSE](LICENSE).

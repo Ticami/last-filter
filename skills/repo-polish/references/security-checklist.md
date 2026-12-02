@@ -45,5 +45,21 @@ Why these checks exist: AI-assisted projects tend to get the *happy path* workin
 - Do not expose `/.env`, `/.git`, backups, database files, `/docs` (API docs) or metrics on the public site. The probe checks these.
 - Send security headers (CSP, `X-Content-Type-Options`, frame protection, HSTS on HTTPS).
 
+## 9. Logic and access control the scanner looks for
+- **No authentication at all** (`no-auth-app`): routes that read or change data (or a Streamlit/Gradio app on a database) and no login anywhere. Fine on your laptop, not on the internet. Put access control in front before sharing the URL.
+- **IDOR** (`idor-no-owner-check`): a record is loaded by id with no comparison to the session user/tenant. Filter by owner in the query itself.
+- **Amounts** (`amount-not-validated`): quantity/amount/discount/transfer must be validated as `0 < value <= limit`; negative values refund or reverse transfers.
+- **Races** (`race-condition`): read-then-write on balance/stock/coupon without a lock. Use atomic SQL (`SET stock = stock - 1 WHERE stock >= 1`), `SELECT ... FOR UPDATE`, or unique constraints.
+- **Webhooks** (`webhook-no-amount-check`): besides the signature, compare amount and currency with your order, and make the handler idempotent.
+- **Rate limits** (`no-rate-limit`): login, sign-up, password reset, OTP/2FA and public webhooks need per-IP and per-account limits.
+- **JWT** (`jwt-no-expiry`, `jwt-long-expiry`, `jwt-hardcoded-secret`): short-lived access tokens, secrets from the environment.
+- **Uploads** (`upload-unvalidated`, `upload-path-traversal`) and **paths** (`path-traversal`): allow-list types, cap size, ignore client filenames, keep resolved paths inside one folder.
+- **SSRF** (`ssrf`): when the server fetches a user-supplied URL, allow-list hosts and block private/loopback/metadata addresses.
+
+## 10. Supply chain and CI/CD (`supply_chain.py`)
+- Commit a lockfile; pin requirements; enable Dependabot/Renovate. `--osv` checks pinned versions against OSV.dev (opt-in: it sends package names and versions).
+- GitHub Actions: pin third-party actions to a commit SHA; set minimal `permissions`; avoid `pull_request_target` with PR code; never interpolate `${{ github.event.* }}` text into `run:`.
+- Docker: pin the base image, run as a non-root `USER`, no secrets in `ENV`/`ARG`, keep `.env`/`.git` out with `.dockerignore`, do not mount the Docker socket, do not publish databases on all interfaces.
+
 ## What the tools cannot do
 They are heuristics. They cannot prove an app is secure, find logic flaws in your business rules, or replace a review. Test the important flows by hand: log in as a normal user and try every admin address; change ids in URLs; tamper with the request body in the browser dev tools.

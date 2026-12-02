@@ -40,8 +40,10 @@ Requirements: {{Python 3.10+ / Node 18+ / JDK 17+}}.
 ```
 {{Delete this section if the project has no tests.}}
 
-## Security notes
-{{How auth works, what must not be exposed, what is not production-ready. Be honest.}}
+## Security
+{{How authentication works, what is not production-ready. Be honest.}}
+
+{{Run `python manual_review.py . --lang en --insert README.md`: it fills the "Limits and what to review manually" section for this project.}}
 
 ## License
 {{MIT}} — see [LICENSE](LICENSE).

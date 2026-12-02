@@ -1,10 +1,14 @@
 """DELIBERATELY INSECURE demo shop. Never deploy this: it exists so repo-polish has something to find."""
+import os
+
+import requests
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 app = Flask(__name__)
 CORS(app)
 app.config["SECRET_KEY"] = "dev"
+WALLET = {"balance": 100.0}
 ORDERS = {1: {"item": "Book", "price": 30.0, "status": "pending", "owner": "ana"}}
 
 
@@ -31,6 +35,35 @@ def payment_success():
 @app.route("/.env")
 def env_file():
     return "STRIPE_KEY=sk_demo_not_real\n"
+
+
+@app.route("/orders/<int:order_id>")
+def get_order(order_id):
+    return jsonify(ORDERS[order_id])  # any logged-in (or anonymous) user can read any order: IDOR
+
+
+@app.route("/login", methods=["POST"])
+def login():
+    return jsonify(status="logged-in")  # no rate limit: passwords can be guessed forever
+
+
+@app.post("/wallet/transfer")
+def transfer():
+    amount = float(request.json["amount"])  # negative amounts move money the other way
+    WALLET["balance"] = WALLET["balance"] - amount  # read-modify-write without a lock
+    return jsonify(WALLET)
+
+
+@app.post("/upload")
+def upload():
+    f = request.files["file"]
+    f.save(os.path.join("uploads", f.filename))  # client-chosen filename, no type or size check
+    return "ok"
+
+
+@app.route("/preview")
+def preview():
+    return requests.get(request.args["url"]).text  # the server fetches any URL an attacker supplies (SSRF)
 
 
 if __name__ == "__main__":

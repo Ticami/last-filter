@@ -20,6 +20,9 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from common import add_fail_on, exit_code, level  # noqa: E402
+
 SECRET_PATTERNS = {
     "Telegram bot token": re.compile(r"\b\d{8,10}:AA[A-Za-z0-9_-]{32,35}\b"),
     "AWS access key id": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
@@ -172,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("path", nargs="?", default=".")
     ap.add_argument("--history", action="store_true", help="also scan every commit for secrets")
     ap.add_argument("--json", action="store_true")
+    add_fail_on(ap)
     args = ap.parse_args(argv)
     root = Path(args.path).resolve()
     findings = audit(root, args.history)
@@ -183,9 +187,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{icon[f.severity]} [{f.severity}] {f.where}: {f.message}")
         n = {s: sum(f.severity == s for f in findings) for s in ("error", "warning", "info")}
         print(f"\n{n['error']} error(s), {n['warning']} warning(s), {n['info']} suggestion(s)" if findings else "Nothing to fix. Looks good.")
-    if any(f.severity == "error" for f in findings):
-        return 2
-    return 1 if any(f.severity == "warning" for f in findings) else 0
+    return exit_code([f.severity for f in findings], args.fail_on)
 
 
 if __name__ == "__main__":

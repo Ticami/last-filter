@@ -24,6 +24,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from common import add_fail_on, exit_code, level  # noqa: E402
 
 SENSITIVE = [
     # path, severity, content marker (None = any 200), what it exposes
@@ -157,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("url")
     ap.add_argument("--i-own-this", action="store_true", help="allow probing a non-local address that you own or have permission to test")
     ap.add_argument("--json", action="store_true")
+    add_fail_on(ap)
     args = ap.parse_args(argv)
     host = urllib.parse.urlparse(args.url).hostname or ""
     if not args.i_own_this and not is_local(host):
@@ -170,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{'X' if r.severity == 'error' else '!'} [{r.severity}] {r.check}  {r.where}: {r.message}")
         e = sum(r.severity == "error" for r in results)
         print(f"\n{e} exposed, {len(results) - e} warning(s)" if results else "Nothing exposed on the paths checked. (This is a quick check, not a full audit.)")
-    return 2 if any(r.severity == "error" for r in results) else (1 if results else 0)
+    return exit_code([r.severity for r in results], args.fail_on)
 
 
 if __name__ == "__main__":

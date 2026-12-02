@@ -6,8 +6,11 @@ import secrets
 from functools import wraps
 
 from flask import Flask, abort, jsonify, request, session
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
+limiter = Limiter(get_remote_address, app=app, default_limits=["200 per hour"])
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "").encode()
@@ -53,11 +56,17 @@ def checkout():
 
 
 @app.post("/webhooks/payment")
+@limiter.limit("60 per minute")
 def payment_webhook():
     expected = hmac.new(WEBHOOK_SECRET, request.get_data(), hashlib.sha256).hexdigest()
     if not WEBHOOK_SECRET or not hmac.compare_digest(expected, request.headers.get("X-Signature", "")):
         abort(401)
-    ORDERS[int(request.get_json()["order"])]["status"] = "paid"
+    event = request.get_json()
+    order = ORDERS.get(int(event["order"]))
+    # The event must match what we stored: amount and currency, and never pay twice.
+    if not order or event.get("amount") != order["price"] or event.get("currency") != "BRL" or order["status"] == "paid":
+        abort(409)
+    order["status"] = "paid"
     return "", 204
 
 
