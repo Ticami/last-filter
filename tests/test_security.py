@@ -50,3 +50,11 @@ def test_clean_code_has_no_findings():
 def test_project_scan_reports_missing_rate_limit(tmp_path):
     (tmp_path / "app.py").write_text('@app.route("/login", methods=["POST"])\ndef login():\n    return 1\n')
     assert any(f.rule == "no-rate-limit" for f in s.scan(tmp_path))
+
+
+def test_reviewed_false_positives_can_be_silenced(tmp_path):
+    (tmp_path / "a.py").write_text('app.run(debug=True)  # repo-polish: ignore (local dev only)\n')
+    (tmp_path / "b.py").write_text('# repo-polish: ignore-file\napp.run(debug=True)\nCORS(app)\n')
+    (tmp_path / "c.py").write_text('app.run(debug=True)\n')
+    where = {f.where.split(":")[0] for f in s.scan(tmp_path)}
+    assert where == {"c.py"}

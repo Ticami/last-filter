@@ -46,7 +46,7 @@ Findings have levels **high / medium / low**. Fix every `high` before publishing
 - **Secrets stay on the server.** Variables with `VITE_`, `NEXT_PUBLIC_`, `REACT_APP_` prefixes are shipped to every visitor.
 - Login has rate limiting and lockout; passwords use argon2id/bcrypt; cookies are `HttpOnly`, `Secure`, `SameSite`; CSRF protection is on; debug mode is off in production.
 
-If the user is learning, say plainly which issues were real and which were false positives; do not hide findings to make the report look clean.
+If the user is learning, say plainly which issues were real and which were false positives; do not hide findings to make the report look clean. A reviewed false positive can be silenced with `# repo-polish: ignore (reason)` on the line (or the line above), or `# repo-polish: ignore-file`; never use it to hide a real problem.
 
 ## 3. Capture real visuals
 
@@ -75,9 +75,18 @@ Start from `templates/README.template.md` (English) or `templates/README.pt-BR.t
 
 Do not claim features, versions or numbers you did not verify. Run the install/run commands yourself once to be sure they work.
 
-## 5. Repository settings
+## 5. Community files, settings and housekeeping
 
-Offer (do not do silently) to set a description, topics and the website with `gh repo edit OWNER/REPO --description "..." --add-topic a,b,c`, and to pin the repository on the profile (GitHub has no API for pinning; the user does it by hand).
+```bash
+python <skill>/scripts/community.py .                 # what is missing: issue forms, PR template, CONTRIBUTING, SECURITY, CHANGELOG, label guide
+python <skill>/scripts/community.py . --write --lang en   # create the missing ones (never overwrites; add --lang pt for Portuguese)
+python <skill>/scripts/readme_check.py README.md      # broken links/images, examples that do not parse, missing sections (--online checks every URL and badge)
+python <skill>/scripts/github_meta.py propose .       # description, topics and homepage to set, plus the `gh repo edit` command
+python <skill>/scripts/github_meta.py labels . --repo OWNER/REPO            # dry run of a consistent label set
+python <skill>/scripts/github_meta.py stale --repo OWNER/REPO --days 60     # stale bot PRs and branches, with the commands to clean them
+```
+
+Edit the generated files (security scope, test command) before committing. **`propose`, `stale` and `labels` change nothing**: they print what to do. Closing PRs, deleting branches, applying `gh repo edit` and `labels --apply` (which only creates missing labels) are the repository owner's decisions: show the plan and let the user approve each one. Pinning the repository on the profile has no API; the user does it by hand.
 
 ## Final report
 

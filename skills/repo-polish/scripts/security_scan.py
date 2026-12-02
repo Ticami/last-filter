@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-polish: ignore-file  (this file defines the detection rules, so its own patterns look like the problems it finds)
 """Static security review for the mistakes that fast, AI-assisted ("vibe coded") projects ship most often.
 
     python security_scan.py [PATH] [--json]
@@ -80,6 +81,23 @@ RULES = [
 
 def _line_of(text: str, pos: int) -> int:
     return text.count("\n", 0, pos) + 1
+
+
+IGNORE_MARK = "repo-polish: ignore"
+
+
+def _suppressed(f: SecFinding, texts: dict[str, str]) -> bool:
+    """A reviewed false positive can be silenced: `# repo-polish: ignore` on the line (or the line above),
+    or `repo-polish: ignore-file` anywhere in the file. Use sparingly and say why in the same comment."""
+    rel, _, line = f.where.rpartition(":")
+    text = texts.get(rel)
+    if text is None or not line.isdigit():
+        return False
+    if f"{IGNORE_MARK}-file" in text:
+        return True
+    lines = text.splitlines()
+    n = int(line)
+    return any(IGNORE_MARK in lines[i] for i in (n - 1, n - 2) if 0 <= i < len(lines))
 
 
 def scan_text(rel: str, text: str) -> list[SecFinding]:
@@ -169,6 +187,7 @@ def scan_with_features(root: Path, include_examples: bool = False):
         findings += scan_text(rel, text)
     more, feats = logic_checks.analyze(texts)
     findings += more
+    findings = [f for f in findings if not _suppressed(f, texts)]
     seen, unique = set(), []
     for f in findings:
         k = (f.rule, f.where)

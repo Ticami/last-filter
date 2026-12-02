@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and usage help
+    url: https://github.com/OWNER/REPO#readme
+    about: Start with the README; open an issue only for bugs and concrete proposals.
+  - name: Security reports
+    url: https://github.com/OWNER/REPO/security/policy
+    about: Report vulnerabilities privately, following the security policy.

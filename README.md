@@ -15,6 +15,7 @@ A [Claude Code](https://claude.com/claude-code) skill — plus plain Python scri
 4. **Probe the running app** for doors that should be closed: `/admin`, `/.env`, `/.git`, `/api/users`, debug consoles.
 5. **Capture real screenshots and GIFs** of your app with headless Chrome.
 6. **Write the README**: badges, demo, run instructions and a *project-specific* "what to review manually" section.
+7. **Maintain the repository**: issue forms, PR template, CONTRIBUTING/SECURITY/CHANGELOG, consistent labels, description/topics/homepage, and a read-only list of stale bot PRs and branches to clean up.
 
 Built after polishing eight real projects by hand: the first thing it would have found was a Telegram bot token hard-coded in a public repository.
 
@@ -53,6 +54,9 @@ The repo ships a deliberately insecure demo shop ([`examples/vulnerable_shop`](e
 | Classic mistakes | `debug=True`, SQL by string concatenation, JWT verification off, CORS `*` with credentials, MD5 passwords, no login rate limit | see [the checklist](skills/repo-polish/references/security-checklist.md) |
 | Exposed files on a live site | `/.env`, `/.git/config`, backups, `/docs`, `/metrics`, missing security headers | `supply_chain.py` | Lockfiles, pinned requirements, GitHub Actions (SHA pinning, `permissions`, `pull_request_target`, script injection), Dockerfile and compose hygiene; `--osv` for known vulnerabilities |
 | `manual_review.py` | Generates the project-specific "Limits and what to review manually" README section, updated in place between markers |
+| `readme_check.py` | Checks the README itself: broken local links/images, missing alt text, Python/JSON examples that do not parse, missing run section; `--online` for dead links and badges, `--doctest` to run `>>>` examples |
+| `community.py` | Creates missing issue forms, PR template, CONTRIBUTING, SECURITY, CHANGELOG and label guide (English or Portuguese), never overwriting |
+| `github_meta.py` | `propose` description/topics/homepage, `labels` (creates only missing ones with `--apply`), `stale` bot PRs and branches. Prints commands; changes nothing on its own |
 | `probe.py` |
 
 These are heuristics: they find the common holes cheaply, they do not prove an app is secure. [The checklist](skills/repo-polish/references/security-checklist.md) also lists what to test by hand (log in as a normal user and try every admin URL; change the id in `/orders/7`).
@@ -78,6 +82,9 @@ python skills/repo-polish/scripts/capture.py capture.json
 python skills/repo-polish/scripts/terminal_gif.py transcript.txt -o docs/demo.gif
 python skills/repo-polish/scripts/badges.py .
 python skills/repo-polish/scripts/manual_review.py . --lang en --insert README.md
+python skills/repo-polish/scripts/readme_check.py README.md        # --online checks every link and badge
+python skills/repo-polish/scripts/community.py . --write           # issue forms, PR template, CONTRIBUTING, SECURITY, CHANGELOG
+python skills/repo-polish/scripts/github_meta.py stale --repo OWNER/REPO
 ```
 Findings are **high / medium / low**. Exit codes: `0` clean · `1` warnings · `2` high. In CI use `--fail-on high` so only high findings fail the build (`--fail-on never` while you are only polishing the README).
 
@@ -102,7 +109,7 @@ Standard library only, except `capture.py`/`terminal_gif.py` (Pillow, Selenium).
 pip install -r requirements-dev.txt
 python -m pytest -q tests
 ```
-41 tests, including a real-browser end-to-end test of `capture.py` (skipped when Chrome is missing) and a local HTTP server for `probe.py`.
+51 tests, including a real-browser end-to-end test of `capture.py` (skipped when Chrome is missing) and a local HTTP server for `probe.py`.
 
 ## Roadmap
 - More languages in `security_scan` (Go, PHP, Java/Spring)
