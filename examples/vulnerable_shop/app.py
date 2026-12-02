@@ -1,4 +1,4 @@
-"""DELIBERATELY INSECURE demo shop. Never deploy this: it exists so repo-polish has something to find."""
+"""DELIBERATELY INSECURE demo shop. Never deploy this: it exists so last-filter has something to find."""
 import os
 
 import requests

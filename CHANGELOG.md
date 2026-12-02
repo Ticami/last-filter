@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 - `community.py`: creates missing issue forms, PR template, CONTRIBUTING, SECURITY, CHANGELOG and label guide (English and Portuguese).
 - `github_meta.py`: proposes description/topics/homepage, plans a consistent label set, and lists stale bot PRs and branches (read-only).
 - `readme_check.py`: broken links and images, examples that do not parse, missing sections; optional online link/badge check and doctest.
-- `# repo-polish: ignore` / `ignore-file` markers to silence reviewed false positives in `security_scan.py`.
+- `# last-filter: ignore` / `ignore-file` markers to silence reviewed false positives in `security_scan.py`.
 
 ## [0.2.0]
 

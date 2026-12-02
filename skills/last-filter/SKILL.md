@@ -1,9 +1,9 @@
 ---
-name: repo-polish
+name: last-filter
 description: Make a GitHub project presentable and safe to publish. Audits for leaked secrets and junk files, reviews security (unprotected /admin routes, prices or payment approval trusted from the browser, open CORS, weak keys), probes a running app for exposed paths, captures real screenshots and GIFs of the app, and writes a README with badges, a demo and clear run instructions. Use when asked to "polish", "prepare for portfolio", "improve the README", "add a demo GIF", "check my project's security" or "make this repo look professional".
 ---
 
-# repo-polish
+# last-filter
 
 Turn a working project into a repository a recruiter or a stranger can understand in 30 seconds **and** trust. Work in this order; each step has a script in `scripts/` (Python 3.9+, run from the project root).
 
@@ -46,7 +46,7 @@ Findings have levels **high / medium / low**. Fix every `high` before publishing
 - **Secrets stay on the server.** Variables with `VITE_`, `NEXT_PUBLIC_`, `REACT_APP_` prefixes are shipped to every visitor.
 - Login has rate limiting and lockout; passwords use argon2id/bcrypt; cookies are `HttpOnly`, `Secure`, `SameSite`; CSRF protection is on; debug mode is off in production.
 
-If the user is learning, say plainly which issues were real and which were false positives; do not hide findings to make the report look clean. A reviewed false positive can be silenced with `# repo-polish: ignore (reason)` on the line (or the line above), or `# repo-polish: ignore-file`; never use it to hide a real problem.
+If the user is learning, say plainly which issues were real and which were false positives; do not hide findings to make the report look clean. A reviewed false positive can be silenced with `# last-filter: ignore (reason)` on the line (or the line above), or `# last-filter: ignore-file`; never use it to hide a real problem.
 
 ## 3. Capture real visuals
 

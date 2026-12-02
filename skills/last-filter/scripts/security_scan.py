@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# repo-polish: ignore-file  (this file defines the detection rules, so its own patterns look like the problems it finds)
+# last-filter: ignore-file  (this file defines the detection rules, so its own patterns look like the problems it finds)
 """Static security review for the mistakes that fast, AI-assisted ("vibe coded") projects ship most often.
 
     python security_scan.py [PATH] [--json]
@@ -83,12 +83,12 @@ def _line_of(text: str, pos: int) -> int:
     return text.count("\n", 0, pos) + 1
 
 
-IGNORE_MARK = "repo-polish: ignore"
+IGNORE_MARK = "last-filter: ignore"
 
 
 def _suppressed(f: SecFinding, texts: dict[str, str]) -> bool:
-    """A reviewed false positive can be silenced: `# repo-polish: ignore` on the line (or the line above),
-    or `repo-polish: ignore-file` anywhere in the file. Use sparingly and say why in the same comment."""
+    """A reviewed false positive can be silenced: `# last-filter: ignore` on the line (or the line above),
+    or `last-filter: ignore-file` anywhere in the file. Use sparingly and say why in the same comment."""
     rel, _, line = f.where.rpartition(":")
     text = texts.get(rel)
     if text is None or not line.isdigit():

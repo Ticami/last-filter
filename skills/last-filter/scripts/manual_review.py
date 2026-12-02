@@ -6,7 +6,7 @@
 The static tools are heuristics, so instead of a generic disclaimer this lists the hand tests that matter for what the
 project actually does: if it has `/orders/<id>` routes it asks you to swap ids between two accounts, if it has uploads it
 lists the files to try, if it has no login at all it says so. With --insert the block is placed between
-<!-- repo-polish:manual-review:start --> and <!-- repo-polish:manual-review:end --> markers in the README
+<!-- last-filter:manual-review:start --> and <!-- last-filter:manual-review:end --> markers in the README
 (created at the end of the file if missing), so re-running updates it in place.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ import security_scan  # noqa: E402
 import supply_chain  # noqa: E402
 from common import level, utf8_output  # noqa: E402
 
-START, END = "<!-- repo-polish:manual-review:start -->", "<!-- repo-polish:manual-review:end -->"
+START, END = "<!-- last-filter:manual-review:start -->", "<!-- last-filter:manual-review:end -->"
 
 T = {
     "en": {

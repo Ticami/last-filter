@@ -19,5 +19,5 @@ jobs:
       - run: python -m pytest -q tests
       - name: The project passes its own checks (only high findings fail the build)
         run: |
-          python skills/repo-polish/scripts/audit.py . --history --fail-on high
-          python skills/repo-polish/scripts/supply_chain.py . --fail-on high
+          python skills/last-filter/scripts/audit.py . --history --fail-on high
+          python skills/last-filter/scripts/supply_chain.py . --fail-on high

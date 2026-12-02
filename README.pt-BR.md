@@ -1,7 +1,9 @@
-# ✨ repo-polish — deixe seu projeto no GitHub profissional *e* seguro para publicar
+# ✨ last-filter — deixe seu projeto no GitHub profissional *e* seguro para publicar
+
+> **O último filtro antes de publicar.**
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
-![Tests](https://github.com/Ticami/repo-polish/actions/workflows/tests.yml/badge.svg)
+![Tests](https://github.com/Ticami/last-filter/actions/workflows/tests.yml/badge.svg)
 ![License](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skill-D97757)
 
@@ -49,7 +51,7 @@ O repositório traz uma loja de exemplo **propositalmente insegura** ([`examples
 | Lógica de dinheiro | Valores negativos/zero, ler e depois gravar saldo/estoque/cupom (corrida), valor do webhook não conferido | `amount-not-validated`, `race-condition`, `webhook-no-amount-check` |
 | Abuso de endpoints públicos | Sem limite de tentativas em login/reset/OTP/webhook, upload inseguro, path traversal, SSRF, JWT sem expiração | `no-rate-limit`, `upload-*`, `path-traversal`, `ssrf`, `jwt-*` |
 | CI/CD e contêineres | Actions sem SHA, `write-all`, `pull_request_target`, injeção de script, contêiner como root, segredo em `ENV`, socket do Docker | `supply_chain.py` |
-| Erros clássicos | `debug=True`, SQL concatenado, JWT sem verificação, CORS `*` com credenciais, senha em MD5, login sem limite de tentativas | [checklist](skills/repo-polish/references/security-checklist.md) |
+| Erros clássicos | `debug=True`, SQL concatenado, JWT sem verificação, CORS `*` com credenciais, senha em MD5, login sem limite de tentativas | [checklist](skills/last-filter/references/security-checklist.md) |
 | Arquivos expostos no site no ar | `/.env`, `/.git/config`, backups, `/docs`, `/metrics`, cabeçalhos de segurança ausentes | `supply_chain.py` | Lockfiles, requirements fixados, GitHub Actions (SHA, `permissions`, `pull_request_target`, injeção de script), higiene de Dockerfile e compose; `--osv` para vulnerabilidades conhecidas |
 | `manual_review.py` | Gera a seção "Limites e o que revisar manualmente" do README, específica do projeto e atualizada no lugar entre marcadores |
 | `readme_check.py` | Verifica o próprio README: links/imagens locais quebrados, imagens sem texto alternativo, exemplos Python/JSON que não compilam, falta de seção de uso; `--online` para links e selos mortos, `--doctest` para rodar exemplos `>>>` |
@@ -57,32 +59,32 @@ O repositório traz uma loja de exemplo **propositalmente insegura** ([`examples
 | `github_meta.py` | `propose` descrição/tópicos/site, `labels` (só cria as que faltam com `--apply`), `stale` PRs de bots e branches velhos. Imprime comandos; não altera nada sozinho |
 | `probe.py` |
 
-São heurísticas: encontram os buracos comuns de forma barata, mas **não provam** que o app é seguro. O [checklist](skills/repo-polish/references/security-checklist.md) lista também o que testar na mão (entrar como usuário comum e tentar todas as URLs de admin; trocar o id em `/orders/7`).
+São heurísticas: encontram os buracos comuns de forma barata, mas **não provam** que o app é seguro. O [checklist](skills/last-filter/references/security-checklist.md) lista também o que testar na mão (entrar como usuário comum e tentar todas as URLs de admin; trocar o id em `/orders/7`).
 
 ## Instalação
 
 ### Como skill do Claude Code
 ```bash
-git clone https://github.com/Ticami/repo-polish.git
-cp -r repo-polish/skills/repo-polish ~/.claude/skills/        # todos os projetos
-# ou: cp -r repo-polish/skills/repo-polish SEU_PROJETO/.claude/skills/   # só um projeto
+git clone https://github.com/Ticami/last-filter.git
+cp -r last-filter/skills/last-filter ~/.claude/skills/        # todos os projetos
+# ou: cp -r last-filter/skills/last-filter SEU_PROJETO/.claude/skills/   # só um projeto
 ```
 Depois peça ao Claude: *"deixe este repositório pronto para o portfólio"* ou *"verifique a segurança do meu projeto"*.
 
 ### Só os scripts (sem IA)
 ```bash
 pip install selenium pillow          # só para o capture.py
-python skills/repo-polish/scripts/audit.py . --history
-python skills/repo-polish/scripts/security_scan.py .
-python skills/repo-polish/scripts/supply_chain.py .            # --osv consulta CVEs conhecidos (envia nomes/versões dos pacotes)
-python skills/repo-polish/scripts/probe.py http://127.0.0.1:5000
-python skills/repo-polish/scripts/capture.py capture.json
-python skills/repo-polish/scripts/terminal_gif.py transcricao.txt -o docs/demo.gif
-python skills/repo-polish/scripts/badges.py .
-python skills/repo-polish/scripts/manual_review.py . --lang pt --insert README.pt-BR.md
-python skills/repo-polish/scripts/readme_check.py README.md        # --online confere todos os links e selos
-python skills/repo-polish/scripts/community.py . --write --lang pt # formulários de issue, modelo de PR, CONTRIBUTING, SECURITY, CHANGELOG
-python skills/repo-polish/scripts/github_meta.py stale --repo DONO/REPO
+python skills/last-filter/scripts/audit.py . --history
+python skills/last-filter/scripts/security_scan.py .
+python skills/last-filter/scripts/supply_chain.py .            # --osv consulta CVEs conhecidos (envia nomes/versões dos pacotes)
+python skills/last-filter/scripts/probe.py http://127.0.0.1:5000
+python skills/last-filter/scripts/capture.py capture.json
+python skills/last-filter/scripts/terminal_gif.py transcricao.txt -o docs/demo.gif
+python skills/last-filter/scripts/badges.py .
+python skills/last-filter/scripts/manual_review.py . --lang pt --insert README.pt-BR.md
+python skills/last-filter/scripts/readme_check.py README.md        # --online confere todos os links e selos
+python skills/last-filter/scripts/community.py . --write --lang pt # formulários de issue, modelo de PR, CONTRIBUTING, SECURITY, CHANGELOG
+python skills/last-filter/scripts/github_meta.py stale --repo DONO/REPO
 ```
 Os achados são **alto / médio / baixo**. Códigos de saída: `0` limpo · `1` avisos · `2` alto. No CI use `--fail-on high` para só falhar com achados altos (`--fail-on never` enquanto só está polindo o README).
 
@@ -93,11 +95,11 @@ Os achados são **alto / médio / baixo**. Códigos de saída: `0` limpo · `1` 
 | `audit.py` | Segredos (árvore de arquivos e, com `--history`, todos os commits), arquivos indevidos, arquivos grandes, falta de README/LICENSE/.gitignore |
 | `security_scan.py` | Revisão estática de segurança em Python/JS/SQL/configuração |
 | `probe.py` | Cerca de 30 requisições GET comuns num app rodando: caminhos sensíveis, cabeçalhos, cookies, CORS. **Só endereços locais/privados**, a menos que use `--i-own-this` |
-| `capture.py` | Sobe o app, percorre um fluxo, salva PNGs e um GIF ([referência da configuração](skills/repo-polish/references/capture-config.md)) |
+| `capture.py` | Sobe o app, percorre um fluxo, salva PNGs e um GIF ([referência da configuração](skills/last-filter/references/capture-config.md)) |
 | `terminal_gif.py` | Anima uma sessão de terminal gravada, para CLIs e jogos (nunca inventa saída) |
 | `badges.py` | Detecta a stack e imprime selos do shields.io |
 
-Só biblioteca padrão, exceto `capture.py` e `terminal_gif.py` (Pillow, Selenium). Os READMEs partem dos [modelos](skills/repo-polish/templates).
+Só biblioteca padrão, exceto `capture.py` e `terminal_gif.py` (Pillow, Selenium). Os READMEs partem dos [modelos](skills/last-filter/templates).
 
 ## Uso responsável
 O `probe.py` faz requisições de leitura comuns e recusa endereços fora da sua rede por padrão. Use só em sistemas seus ou com autorização por escrito.
@@ -114,7 +116,7 @@ python -m pytest -q tests
 - GitHub Action reutilizável com `audit` e `supply_chain`
 - Modo `--fix` para os casos seguros (`.gitignore`, `git rm --cached`, bloco `permissions:`)
 
-<!-- repo-polish:manual-review:start -->
+<!-- last-filter:manual-review:start -->
 ## Limites e o que revisar manualmente
 
 As verificações automáticas (`security_scan`, `supply_chain`, `audit`) são heurísticas: acham erros comuns, mas não provam que o app é seguro. Antes de expor este projeto, teste na mão:
@@ -127,7 +129,7 @@ As verificações automáticas (`security_scan`, `supply_chain`, `audit`) são h
 Resultado automático: 0 alto(s), 2 médio(s), 3 baixo(s) quando esta seção foi gerada.
 
 Fora do alcance destas ferramentas: suas regras de negócio, configuração de serviços de terceiros (painel do banco, provedor de pagamento, permissões na nuvem) e tudo o que só aparece em execução com dados reais.
-<!-- repo-polish:manual-review:end -->
+<!-- last-filter:manual-review:end -->
 
 ## Licença
 MIT — veja [LICENSE](LICENSE). Contribuições são bem-vindas: abra uma issue com o padrão vulnerável que você quer ver detectado.

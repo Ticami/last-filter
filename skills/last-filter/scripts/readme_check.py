@@ -115,7 +115,7 @@ def check_online(readme: Path, fetch=None, limit: int = 60) -> list[RFinding]:
             urls.append(u)
 
     def default_fetch(url: str) -> int:
-        req = urllib.request.Request(url, headers={"User-Agent": "repo-polish/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "last-filter/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status

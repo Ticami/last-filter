@@ -1,4 +1,4 @@
-# Contributing to repo-polish
+# Contributing to last-filter
 
 Thanks for helping! Small, focused pull requests are the easiest to review.
 

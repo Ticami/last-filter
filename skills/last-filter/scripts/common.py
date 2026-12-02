@@ -1,4 +1,4 @@
-"""Shared helpers: severity levels and exit-code policy for every repo-polish script."""
+"""Shared helpers: severity levels and exit-code policy for every last-filter script."""
 from __future__ import annotations
 
 import argparse

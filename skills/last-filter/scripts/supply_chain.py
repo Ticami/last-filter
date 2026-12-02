@@ -105,7 +105,7 @@ def osv_query(deps: list[tuple[str, str, str]]) -> dict[tuple[str, str, str], li
     for i in range(0, len(deps), 500):
         chunk = deps[i:i + 500]
         payload = json.dumps({"queries": [{"package": {"name": n, "ecosystem": e}, "version": v} for e, n, v in chunk]}).encode()
-        req = urllib.request.Request(OSV_URL, data=payload, headers={"Content-Type": "application/json", "User-Agent": "repo-polish"})
+        req = urllib.request.Request(OSV_URL, data=payload, headers={"Content-Type": "application/json", "User-Agent": "last-filter"})
         with urllib.request.urlopen(req, timeout=30) as r:
             data = json.loads(r.read())
         for dep, res in zip(chunk, data.get("results", [])):

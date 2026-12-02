@@ -81,7 +81,7 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 
 def fetch(url: str, headers: dict | None = None, timeout: float = 8):
-    req = urllib.request.Request(url, headers={"User-Agent": "repo-polish-probe/1.0", **(headers or {})})
+    req = urllib.request.Request(url, headers={"User-Agent": "last-filter-probe/1.0", **(headers or {})})
     try:
         with OPENER.open(req, timeout=timeout) as r:
             return r.status, dict((k.lower(), v) for k, v in r.getheaders()), r.read(200_000)
