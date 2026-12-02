@@ -7,6 +7,8 @@ description: Make a GitHub project presentable and safe to publish. Audits for l
 
 Turn a working project into a repository a recruiter or a stranger can understand in 30 seconds **and** trust. Work in this order; each step has a script in `scripts/` (Python 3.9+, run from the project root).
 
+If `last-filter` is installed (`pip install git+https://github.com/Ticami/last-filter.git`), prefer it: `last-filter check .` runs the audit, security scan, supply-chain check and README check with one summary, and every `last-filter <command>` equals the script of the same function (`audit`, `scan`, `supply-chain`, `probe`, `readme-check`, `manual-review`, `community`, `meta`, `capture`, `gif`, `badges`). Otherwise run the scripts below directly.
+
 Never push, force-push, delete or rename anything on the user's GitHub unless they ask for it. Commits and pushes carry no tool attribution unless the user wants it.
 
 ## 1. Audit the repository (secrets, junk, basics)

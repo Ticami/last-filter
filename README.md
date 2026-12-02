@@ -73,7 +73,20 @@ cp -r last-filter/skills/last-filter ~/.claude/skills/        # all your project
 ```
 Then ask Claude: *"polish this repo for my portfolio"* or *"check my project's security"*.
 
-### As plain scripts (no AI needed)
+### As a command-line tool
+```bash
+pip install git+https://github.com/Ticami/last-filter.git
+last-filter check .                 # audit + security + supply chain + README, one summary
+last-filter audit . --history       # secrets in files and git history
+last-filter scan . --fail-on high   # static security review; only high findings fail (CI)
+last-filter probe http://127.0.0.1:5000
+last-filter manual-review . --lang en --insert README.md
+last-filter --help                  # every command
+```
+For screenshots and GIFs install the extras: `pip install "last-filter[capture] @ git+https://github.com/Ticami/last-filter.git"`.
+Every `last-filter <command>` is exactly the script of the same function below, so the CLI and the skill behave identically.
+
+### Or run the scripts directly (no install)
 ```bash
 pip install selenium pillow          # only needed for capture.py
 python skills/last-filter/scripts/audit.py . --history
@@ -111,7 +124,7 @@ Standard library only, except `capture.py`/`terminal_gif.py` (Pillow, Selenium).
 pip install -r requirements-dev.txt
 python -m pytest -q tests
 ```
-51 tests, including a real-browser end-to-end test of `capture.py` (skipped when Chrome is missing) and a local HTTP server for `probe.py`.
+70 tests, including a real-browser end-to-end test of `capture.py` (skipped when Chrome is missing) and a local HTTP server for `probe.py`.
 
 ## Roadmap
 - More languages in `security_scan` (Go, PHP, Java/Spring)

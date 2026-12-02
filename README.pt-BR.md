@@ -71,7 +71,20 @@ cp -r last-filter/skills/last-filter ~/.claude/skills/        # todos os projeto
 ```
 Depois peça ao Claude: *"deixe este repositório pronto para o portfólio"* ou *"verifique a segurança do meu projeto"*.
 
-### Só os scripts (sem IA)
+### Como linha de comando
+```bash
+pip install git+https://github.com/Ticami/last-filter.git
+last-filter check .                 # auditoria + segurança + cadeia de suprimentos + README, um resumo só
+last-filter audit . --history       # segredos em arquivos e no histórico do git
+last-filter scan . --fail-on high   # revisão estática; só achados altos falham (CI)
+last-filter probe http://127.0.0.1:5000
+last-filter manual-review . --lang pt --insert README.md
+last-filter --help                  # todos os comandos
+```
+Para capturas e GIFs instale os extras: `pip install "last-filter[capture] @ git+https://github.com/Ticami/last-filter.git"`.
+Cada `last-filter <comando>` é exatamente o script de mesma função abaixo, então a CLI e a skill se comportam igual.
+
+### Ou rode os scripts direto (sem instalar)
 ```bash
 pip install selenium pillow          # só para o capture.py
 python skills/last-filter/scripts/audit.py . --history
@@ -109,7 +122,7 @@ O `probe.py` faz requisições de leitura comuns e recusa endereços fora da sua
 pip install -r requirements-dev.txt
 python -m pytest -q tests
 ```
-51 testes, incluindo um teste de ponta a ponta do `capture.py` com navegador real (ignorado se não houver Chrome) e um servidor HTTP local para o `probe.py`.
+70 testes, incluindo um teste de ponta a ponta do `capture.py` com navegador real (ignorado se não houver Chrome) e um servidor HTTP local para o `probe.py`.
 
 ## Próximos passos
 - Mais linguagens no `security_scan` (Go, PHP, Java/Spring)

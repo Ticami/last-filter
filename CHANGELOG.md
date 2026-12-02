@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0]
+
+### Added
+- `last-filter` command line (`pip install git+https://github.com/Ticami/last-filter.git`): one entry point for every script, plus `last-filter check` with a combined summary.
+- Packaging (`pyproject.toml`), `python -m last_filter`, optional `[capture]` extra.
+
 ### Added
 - `community.py`: creates missing issue forms, PR template, CONTRIBUTING, SECURITY, CHANGELOG and label guide (English and Portuguese).
 - `github_meta.py`: proposes description/topics/homepage, plans a consistent label set, and lists stale bot PRs and branches (read-only).

@@ -82,8 +82,9 @@ def badge(key: str) -> str:
     return f"![{label}](https://img.shields.io/badge/{label.replace('-', '--').replace(' ', '%20')}-{color}?logo={logo}&logoColor={logo_color})"
 
 
-def main() -> int:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    root = Path(args[0] if args else ".").resolve()
     keys = detect(root)
     print("\n".join(badge(k) for k in keys) if keys else "(no known technology detected)")
     return 0

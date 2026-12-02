@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "last-filter"
+version = "0.3.0"
+description = "The last filter before you publish: audit secrets, review security, capture demos and polish your GitHub repo."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Mateus Ticami" }]
+keywords = ["security", "readme", "github", "audit", "portfolio", "claude-code"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.optional-dependencies]
+capture = ["selenium>=4.20", "pillow>=10"]
+dev = ["pytest>=8", "selenium>=4.20", "pillow>=10"]
+
+[project.scripts]
+last-filter = "last_filter.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Ticami/last-filter"
+Issues = "https://github.com/Ticami/last-filter/issues"
+
+[tool.setuptools]
+packages = ["last_filter", "last_filter._scripts"]
+
+[tool.setuptools.package-dir]
+last_filter = "src/last_filter"
+"last_filter._scripts" = "skills/last-filter/scripts"
