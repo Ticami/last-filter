@@ -1,3 +1,5 @@
+🇧🇷 **[Ler em português](README.pt-BR.md)** · 🇺🇸 English
+
 # ✨ last-filter — make a GitHub project look professional *and* be safe to publish
 
 > **The last filter before you publish.**
@@ -6,8 +8,6 @@
 ![Tests](https://github.com/Ticami/last-filter/actions/workflows/tests.yml/badge.svg)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skill-D97757)
-
-**English** · [Português](README.pt-BR.md)
 
 A [Claude Code](https://claude.com/claude-code) skill — plus plain Python scripts you can run without any AI — that takes a working project and gets it ready for a portfolio:
 
